@@ -17,8 +17,8 @@ with nobody there.
 | The machine has no screen, or the agent cannot find it. It changes an app that it never sees. | Each agent session gets a private screen on demand, with tools to look, click and type. You can watch and take over. |
 | Two agents share one screen and move the same mouse. | Each session has its own screen, mouse and keyboard. |
 | The laptop goes to sleep and the work stops. | Sleep is off. |
-| The machine crashes at night and waits for a person. | It restarts after a crash or a hang. The disk asks for no password, and T3 Code starts without a login. |
-| Each task has its own copy of the project. The copies fill the disk. | Projects, caches and worktrees share one XFS volume. Tools can link files or make copies that share space. T3 Code's data has its own volume, so a full disk does not stop it. |
+| The machine crashes at night and waits for a person. | It restarts after a crash or a hang. The disk asks for no password, and Infinitary starts without a login. |
+| Each task has its own copy of the project. The copies fill the disk. | Projects, caches and worktrees share one XFS volume. Tools can link files or make copies that share space. |
 | `/tmp` is in memory and gets full. | `/tmp` is on the disk. |
 | Browsers and Electron apps do not start, because Ubuntu blocks their sandbox. | The block is off. |
 | Dev servers fail because the system allows too few watched files. | The limits are higher. |

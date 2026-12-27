@@ -20,7 +20,7 @@ apt:
   fallback: offline-install
 storage:
   # LVM. "scaled" gives the root at most 100 GB and leaves the rest of the
-  # volume group free. First boot allocates swap, T3 Code data and /home.
+  # volume group free. First boot allocates swap and /home.
   layout:
     name: lvm
     sizing-policy: scaled

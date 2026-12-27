@@ -24,8 +24,7 @@ screen_packages=(tigervnc-standalone-server tigervnc-tools tigervnc-viewer openb
   xdotool x11-utils x11-xserver-utils dbus-x11 at-spi2-core python3-pyatspi
   fonts-noto-core fonts-noto-mono fonts-liberation2 fonts-dejavu-core fonts-dejavu-mono mesa-utils vulkan-tools)
 
-# Build packages for Electron apps such as the T3 Code desktop app
-# (its docs/operations/development.md): Rust, libsecret headers, pkg-config.
+# Build packages for Electron apps: Rust, libsecret headers, pkg-config.
 electron_packages=(libsecret-1-dev pkg-config)
 rust_packages=(cargo rustc)
 

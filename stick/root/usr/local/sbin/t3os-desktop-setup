@@ -14,22 +14,22 @@ apt=(apt-get -y -o DPkg::Lock::Timeout=600 -o Dpkg::Options::=--force-confdef
 . /usr/local/lib/t3os/packages.sh
 "${apt[@]}" install "${screen_packages[@]}"
 # GPU access (/dev/dri) for the agent screen and the apps on it, and KVM for
-# Android emulators and VMs. T3 Code sees new groups after a reboot.
+# Android emulators and VMs. Infinitary sees new groups after a reboot.
 . /etc/t3os/settings 2>/dev/null || true
 usermod -aG render,video,kvm "${T3OS_USER:-${SUDO_USER:-$(id -un 1000)}}"
 "${apt[@]}" install "${electron_packages[@]}"
 # Installing Ubuntu's Rust removes rustup, so keep the Rust that is there.
 command -v cargo >/dev/null || "${apt[@]}" install "${rust_packages[@]}"
 # Openbox with the t3os theme, one desktop (so the bar shows every window), and the
-# t3os menu, which Super+A opens above the bar. The main window of T3 Code fills the
-# screen. Its other windows keep their size.
+# t3os menu, which Super+A opens above the bar. Infinitary's window fills the
+# screen, if somebody opens it there. Its dialogs keep their size.
 sed -e 's|<name>Clearlooks</name>|<name>t3os</name>|' -e 's|<titleLayout>.*</titleLayout>|<titleLayout>LIMC</titleLayout>|' \
   -e 's|<name>sans</name>|<name>IBM Plex Sans Condensed Medium</name>|' -e 's|<size>[89]</size>|<size>11</size>|' \
   -e 's|<weight>bold</weight>|<weight>normal</weight>|' -e 's|<animateIconify>yes|<animateIconify>no|' \
   -e 's|<number>4</number>|<number>1</number>|' \
   -e 's|<file>menu.xml</file>|<file>/etc/xdg/t3os/openbox-menu.xml</file>|' \
   -e 's|</keyboard>|<keybind key="W-a"><action name="ShowMenu"><menu>root-menu</menu><position><x>0</x><y>-28</y></position></action></keybind></keyboard>|' \
-  -e 's|</applications>|<application name="*t3code*" title="T3 Code*"><maximized>yes</maximized></application></applications>|' \
+  -e 's|</applications>|<application class="infinitary" type="normal"><maximized>yes</maximized></application></applications>|' \
   /etc/xdg/openbox/rc.xml >/etc/xdg/t3os/openbox-rc.xml
 # Dark apps, see 90_t3os.gschema.override and /etc/gtk-3.0/settings.ini.
 "$(command -v glib-compile-schemas || ls /usr/lib/*/glib-2.0/glib-compile-schemas)" /usr/share/glib-2.0/schemas

@@ -63,7 +63,7 @@ r 'sudo sysctl --system >/dev/null'
 # delete live screens.
 idle
 # Setup adds the user to the GPU groups. The always-on user manager only sees new
-# groups after a restart, which also restarts the T3 server and tmux.
+# groups after a restart, which also restarts Infinitary and tmux.
 r 'ps -o supgrp= -p "$(systemctl show -p MainPID --value user@$(id -u).service)" | grep -qw render ||
    { sudo systemctl restart user@$(id -u).service && sleep 3; }'
 # One VNC password for all of this machine's agent screens, kept here. A box
@@ -80,7 +80,7 @@ fi
 # The panel draws the main screen with the box name in this color.
 if [[ -n ${2:-} ]]; then r "cat >~/.config/t3os/color" <<<"$2"; fi
 # Older versions set DISPLAY in the running user manager too. New services
-# should start headless. Leave the running T3 server and its sessions alone.
+# should start headless. Leave the running Infinitary and its sessions alone.
 # xrandr: a main screen with the old size gets the new one, and its apps stay open.
 # The X server is up here, because t3os-wm waits for it.
 r 'systemctl --user daemon-reload &&

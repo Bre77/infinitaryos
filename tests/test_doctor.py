@@ -100,7 +100,7 @@ class WatchdogTests(unittest.TestCase):
 
 class OrphanTests(unittest.TestCase):
     def test_a_service_of_its_own_is_not_an_orphan(self):
-        units = {"11": "app.slice/run-u5.service", "12": "app.slice/t3code.service", "13": "session-4.scope"}
+        units = {"11": "app.slice/run-u5.service", "12": "app.slice/com.getinfinitary.infinitary.run.service", "13": "session-4.scope"}
         rows = ["10 1 9-00:00:00 /usr/lib/systemd/systemd --user", *(f"{pid} 10 2-00:00:00 node vite" for pid in units)]
 
         def orphans(*pids):
@@ -328,13 +328,14 @@ class ParserTests(unittest.TestCase):
             self.assertEqual(doctor.swap_target(ram * gb, group * gb + 5) // gb, size)
         self.assertEqual(doctor.swap_target(64 * gb, None), 64 * gb)
 
-    def test_connect_reports_the_last_transition(self):
-        up = "T3 Connect is reachable from other devices. Tunnel connected\n"
-        down = "✕ T3 Connect is NOT reachable from other devices\n  cause: dns_failed\n"
-        status, detail = doctor.connect_log_status(up + down)
-        self.assertEqual(status, doctor.WARN)
-        self.assertIn("DNS", detail)
-        self.assertEqual(doctor.connect_log_status(down + up)[0], doctor.OK)
+    def test_infinitary_must_run(self):
+        box = mock.Mock(env={})
+        for answer, expected in (((0, '{"running": true}', ""), doctor.OK), ((0, '{"running": false}', ""), doctor.FAIL),
+                                 ((0, '{"running": null}', ""), doctor.FAIL), ((1, "", "broken"), doctor.FAIL),
+                                 ((None, "", "no such file"), doctor.FAIL)):
+            with self.subTest(answer), mock.patch.object(doctor, "run", return_value=answer), \
+                    mock.patch.object(doctor, "MANIFEST", _path):
+                self.assertEqual(doctor.jobs_infinitary(box)[0], expected)
 
     def test_version_points_to_the_newest_release(self):
         def status(*lines, newest="version=0.0.10\nstage=alpha\ncommit=" + "b" * 40):
@@ -358,7 +359,7 @@ class ParserTests(unittest.TestCase):
                     "boot.tailscale": "attic-pc.your-tailnet.ts.net",
                     "boot.kernel": "7.3.0-15-generic",
                     "sandbox.kvm": "no access: sudo usermod -aG kvm octocat, then reboot",
-                    "limits.disk": "not mounted: /home/octocat/.t3/userdata, /home/octocat/.t3/runtime",
+                    "limits.disk": "not mounted: /home/octocat/Code",
                     "screen.browser": "error in '/home/octocat/.cache/x' from 192.0.2.20 or 2001:db8:0:1::3",
                 }.items()}}
         shared = doctor.mask(host, 1)
@@ -399,18 +400,6 @@ class ParserTests(unittest.TestCase):
             out = subprocess.run([sys.executable, "-B", "-c", code, str(_path)], env={**os.environ, "PYTHONHASHSEED": str(seed)},
                                  capture_output=True, text=True, check=True).stdout
             self.assertEqual(out.splitlines(), ["box box box: on box. Next, attic-pc-2 and [redacted]"] * 2, seed)
-
-    def test_t3_home_follows_the_service(self):
-        home = Path("/home/octocat")
-        self.assertEqual(doctor.t3_home(["PATH=/bin", "T3CODE_HOME=/srv/t3"], home), Path("/srv/t3"))
-        self.assertEqual(doctor.t3_home(["PATH=/bin", "T3CODE_HOME="], home), home / ".t3")
-
-    def test_another_t3_folder_keeps_its_name_private(self):
-        box = object.__new__(doctor.Box)
-        box.home = Path("/home/octocat")
-        for t3, shown in (("/srv/acme", "$T3CODE_HOME"), ("/home/octocat/acme", "$T3CODE_HOME"), ("/home/octocat/.t3", "~/.t3")):
-            box.t3 = Path(t3)
-            self.assertEqual(box.label(box.t3 / "worktrees"), f"{shown}/worktrees")
 
     def test_worst_ignores_skips(self):
         self.assertEqual(doctor.worst([doctor.SKIP, doctor.OK, doctor.WARN]), doctor.WARN)

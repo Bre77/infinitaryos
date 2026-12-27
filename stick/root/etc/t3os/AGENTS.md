@@ -9,7 +9,7 @@
 - At the login page of a website, ask your user to sign in on your screen, not in chat. Give them the address from `screen_info`. The VNC password is in `~/.config/t3os/vnc-password` on the computer that they used for the setup. The login is gone 30 minutes after your session ends.
 - Browser and Electron sandboxes work. Do not add `--no-sandbox`.
 - Use `~/Code` for repos and `~/.cache` for large temporary files. `/tmp` is on the root disk, which is small on most boxes.
-- Check space with `df -h / ~ ~/.t3/userdata`. T3 Code data can fill its own volume. Keep large builds in the worktree. Use `cp --reflink=auto` for copies on the same file system.
+- Check space with `df -h / ~`. Keep large builds in the worktree. Use `cp --reflink=auto` for copies on the same file system.
 - To run Python on another box, send it on stdin: `ssh host 'python3 -' < script.py`. In a shell, a stray `import` line starts a screenshot tool that can block the screen.
 - Before a large build, check `nproc`, `free -h` and `cat /proc/pressure/{cpu,memory}`. Other agents share this host.
 - A job can run out of memory while the host still has free RAM. In a systemd user scope, run `systemctl --user show "$(basename "$(cut -d: -f3 /proc/self/cgroup)")" -p MemoryCurrent -p EffectiveMemoryHigh -p EffectiveMemoryMax`. The values are in bytes. Parent limits can be shared with other jobs.

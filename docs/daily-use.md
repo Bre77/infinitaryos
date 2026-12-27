@@ -5,31 +5,19 @@ start with `bin/` or `stick/` run on your own computer, in the `~/t3os` folder.
 
 ## Give it work
 
-- **T3 Code:** click **New thread**, pick the PC as the environment, and choose a
-  project or **No project** (needs no repository). For a quick check, ask "What
-  is the name of this computer, and which folder are you in?".
+- **Infinitary:** open it on your own computer and write to the first mate on the PC. If your
+  computer does not control it yet, [connect it](setup-by-hand.md#7-connect-infinitary).
 - **SSH:** run `ssh t3os`, then `claude` or `codex`. Start `tmux` first if the work
   must go on after you close the connection.
 
 Keep projects in `~/Code` on the PC.
 
-To open a web server that an agent started, use the **Servers** list of the thread
-in T3 Code. Without T3 Code, run `ssh -L 3000:localhost:3000 t3os` and open
+To open a web server that an agent started, run
+`ssh -L 3000:localhost:3000 t3os` and open
 <http://localhost:3000>.
 
-Optional setup in T3 Code:
-
-- **Link computers:** open **Settings → Environments → Linked environments → Link**
-  so agents on one computer can send work to the other (one-way unless you tick
-  **Also link … back**).
-- **Copy settings:** to change only the PC, pick it under **Applying settings for …**
-  at the top of Settings. To copy a value to every connected computer, choose
-  **All environments**, open the layers icon next to a differing setting, and click
-  **Apply to all** (offline computers keep their values).
-- **More providers:** open **Settings → Providers**, choose the PC, turn on a provider
-  such as Antigravity, install it there if missing, and click **Sign in**.
-- **Skills:** copy your skills from `~/.claude/skills`, `~/.codex/skills`, or
-  `~/.agents/skills` to the PC after checking them for passwords and local paths.
+To use your own skills, copy them from `~/.claude/skills`, `~/.codex/skills`, or
+`~/.agents/skills` to the PC after checking them for passwords and local paths.
 
 ## Watch an agent
 
@@ -71,7 +59,7 @@ You update these:
 
 | What | How |
 |---|---|
-| T3 Code | The **Update** button in T3 Code, or `ssh -t t3os t3 update` |
+| Infinitary | The **Update** button for the PC in Infinitary, or install the newest package from its [downloads page](https://getinfinitary.com/downloads/#linux) |
 | Other Ubuntu fixes | `ssh -t t3os 'sudo apt update && sudo apt full-upgrade'` |
 | t3os itself | Tell an agent on the PC: `Update t3os. Run "t3os update" and follow it.` |
 
@@ -80,7 +68,7 @@ your PC, and applies what fits. It keeps the settings that you changed.
 
 - **Nothing starts without your yes.** When a new release is out, an agent tells you,
   at most about once a day. Say no, and you hear nothing more about that release.
-- **It does not restart the PC or T3 Code.** It tells you when that is needed.
+- **It does not restart the PC or Infinitary.** It tells you when that is needed.
 - **To see what happened,** run `ssh t3os t3os info`. It shows the installed version and
   each update since, also one that did not finish. The record is
   `/var/lib/t3os/history.jsonl`, and it stays on the PC.
@@ -95,7 +83,7 @@ ssh t3os sudo reboot
 ssh t3os sudo poweroff
 ```
 
-A short press on the power button does nothing. T3 Code starts again by itself
+A short press on the power button does nothing. Infinitary starts again by itself
 after a restart.
 
 After a power cut the PC [may stay off](../README.md#the-pc-stays-off-after-a-power-cut).
@@ -104,7 +92,7 @@ After a power cut the PC [may stay off](../README.md#the-pc-stays-off-after-a-po
 
 The PC shows it on its screen and at each SSH login: `t3os Alpha Release 0.0.1 (a9ff2c4)`.
 The part in brackets is the Git commit. To look it up, add it to
-`https://github.com/pingdotgg/t3os/commit/`.
+`https://github.com/Bre77/infinitaryos/commit/`.
 
 ```sh
 ssh t3os cat /var/lib/t3os/history.jsonl
@@ -140,7 +128,7 @@ line with `FAIL`. Some lines with `WARN`
 ## When something is wrong
 
 First read [Known catches](../README.md#known-catches), or give that link to your
-agent. It has the problems with hardware, the kernel, Tailscale and T3 Connect.
+agent. It has the problems with hardware, the kernel, Tailscale and Infinitary.
 
 **The screen says `dev tools incomplete` or `incomplete, ... failed`.** A website was
 blocked or down. The rest is installed. This runs the failed steps again. It restarts the
@@ -185,9 +173,13 @@ the same spaces at the start of each line. Then run
 **The disk gets full.** Agents keep large files in `~/.cache`, and nothing deletes
 them. `ssh t3os 'du -sh ~/.cache/* | sort -h | tail'` shows the largest folders.
 
-**The memory gets full.** T3 Code limits its agents, but the kernel can still stop T3
-Code itself. To protect it, run `ssh t3os t3 service protect --yes` and then
-`ssh t3os t3 service restart`.
+**Infinitary does not run.** The first command says why it stopped, and the second one starts
+it. Its log is in `journalctl --user -u com.getinfinitary.infinitary.run.service` on the PC.
+
+```sh
+ssh t3os infinitary status
+ssh t3os infinitary start-at-boot
+```
 
 **No agent can open a screen.** This closes the open agent screens and starts the
 service again:

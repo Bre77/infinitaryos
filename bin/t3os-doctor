@@ -73,7 +73,8 @@ DESKTOP_MCP = "/usr/local/lib/t3os/desktop_mcp.py"
 CLAUDE_MANAGED = Path("/etc/claude-code")
 CODEX_MANAGED = Path("/etc/codex/managed_config.toml")
 CDP_PORT = 9222
-RELEASES = "https://github.com/pingdotgg/t3os/releases"
+INFINITARY_UNIT = "com.getinfinitary.infinitary.run.service"  # `infinitary start-at-boot` makes it
+RELEASES = "https://github.com/Bre77/infinitaryos/releases"
 CLOCK_REFERENCES = ("https://www.google.com", "https://www.cloudflare.com")
 PLAYWRIGHT_CHROMIUM = (  # (dir prefix, full browser, executable globs)
     ("chromium_headless_shell", False, ("chrome-headless-shell-*/chrome-headless-shell",
@@ -176,11 +177,6 @@ def worst(statuses: List[str]) -> str:
 # --------------------------------------------------------------- probe side
 
 
-def t3_home(service_env: List[str], home: Path) -> Path:
-    """The folder with the data of T3 Code. T3CODE_HOME of its service can name another one."""
-    return next((Path(var[12:]) for var in service_env if var.startswith("T3CODE_HOME=/")), home / ".t3")
-
-
 class Box:
     """What every check needs to know about the box it runs on."""
 
@@ -196,9 +192,9 @@ class Box:
         found = [line[line.find("T3ENV{") + 5:] for line in out.splitlines() if "T3ENV{" in line]
         self.env = json.loads(found[-1]) if found else self.plain  # a login shell's env
         self.path = self.env.get("PATH", "")
-        _, pid, _ = run(["systemctl", "--user", "show", "t3code.service", "-p", "MainPID", "--value"], env=self.env)
-        self.t3_env = read(f"/proc/{pid.strip()}/environ").split("\0") if pid.strip().isdigit() else []
-        self.t3 = t3_home(self.t3_env, self.home)
+        _, pid, _ = run(["systemctl", "--user", "show", INFINITARY_UNIT, "-p", "MainPID", "--value"], env=self.env)
+        self.infinitary_env = read(f"/proc/{pid.strip()}/environ").split("\0") if pid.strip().isdigit() else []
+        self.data = self.home / ".config/infinitary"
         try:
             self.claude = json.loads(read(self.home / ".claude/settings.json", "null"))
         except ValueError:
@@ -217,11 +213,8 @@ class Box:
         return None
 
     def label(self, path: Path) -> str:
-        """A short form of the path. Another T3 Code folder can have a private name."""
-        text = str(path)
-        if self.t3 != self.home / ".t3":
-            text = text.replace(str(self.t3), "$T3CODE_HOME")
-        return text.replace(str(self.home), "~")
+        """A short form of the path."""
+        return str(path).replace(str(self.home), "~")
 
     def fs(self, path: str) -> Tuple[str, str]:
         """(fstype, mountpoint) that holds path."""
@@ -461,7 +454,7 @@ def sandbox_kvm(box: Box) -> Result:
     pid = run(["systemctl", "show", "-p", "MainPID", "--value", f"user@{os.getuid()}.service"])[1].strip()
     groups = re.search(r"^Groups:(.*)$", read(f"/proc/{pid}/status"), re.M)
     if groups and str(kvm.st_gid) not in groups.group(1).split() and kvm.st_mode & 0o006 != 0o006:
-        return WARN, "T3 Code started before this user got KVM access: reboot when the box is idle"
+        return WARN, "Infinitary started before this user got KVM access: reboot when the box is idle"
     return OK, ""
 
 
@@ -870,8 +863,8 @@ def screen_agent_shell(box: Box) -> Result:
         issues.append("Codex settings are out of date; run: sudo t3os-desktop-setup")
     if ":99" in (box.plain.get("DISPLAY"), box.env.get("DISPLAY")):
         issues.append("shell inherits shared :99")
-    if "DISPLAY=:99" in box.t3_env:
-        issues.append("T3 server still has DISPLAY=:99")
+    if "DISPLAY=:99" in box.infinitary_env:
+        issues.append("Infinitary still has DISPLAY=:99")
     return (WARN, "; ".join(issues)) if issues else (OK, "Claude and Codex hooks configured")
 
 
@@ -940,55 +933,20 @@ def version_status(history: str, newest: str) -> Result:
 # jobs: supervised long-running work
 
 
-@check("jobs", "t3-local", linux_only=True)
-def jobs_t3_local(box: Box) -> Result:
+@check("jobs", "infinitary", linux_only=True)
+def jobs_infinitary(box: Box) -> Result:
     if not MANIFEST.is_file():
         return SKIP, "no t3os manifest"
+    rc, out, _ = run(["infinitary", "status", "--json"], env=box.env)
+    if rc is None:
+        return FAIL, "Infinitary is not installed"
     try:
-        state = json.loads(read(box.t3 / "userdata/server-runtime.json"))
-        port = int(state["port"])
+        running = json.loads(out)["running"]
     except (ValueError, KeyError, TypeError):
-        return FAIL, "no T3 server port recorded. Check t3code.service"
-    rc, out, _ = run(["curl", "-q", "--noproxy", "*", "-fsS", "--max-time", "4", "--max-filesize", "1048576",
-                      f"http://127.0.0.1:{port}/.well-known/t3/environment"], timeout=5)
-    try:
-        descriptor = json.loads(out)
-        if rc == 0 and isinstance(descriptor, dict) and descriptor.get("environmentId"):
-            return OK, f"local environment answered on port {port}"
-    except ValueError:
-        pass
-    return FAIL, f"no T3 environment response on loopback port {port}"
-
-
-def connect_log_status(log: str) -> Result:
-    # T3 logs transitions, including recovery. Never print raw log lines.
-    states = list(re.finditer(r"T3 Connect is (NOT )?reachable from other devices", log, re.I))
-    if not states:
-        return WARN, "no T3 Connect result in the recent service log"
-    last = states[-1]
-    if not last.group(1):
-        return OK, "last logged T3 Connect state was reachable"
-    dns = " (DNS failure)" if "dns_failed" in log[last.end():last.end() + 1024] else ""
-    return WARN, f"last logged T3 Connect state was unreachable{dns}. Check from a second device"
-
-
-@check("jobs", "t3-connect-log", linux_only=True)
-def jobs_t3_connect_log(box: Box) -> Result:
-    if not MANIFEST.is_file():
-        return SKIP, "no t3os manifest"
-    # 't3 status' only reads setup. 't3 connect status' can trigger recovery.
-    rc, out, _ = run(["t3", "status", "--json"], env={**box.env, "T3CODE_HOME": str(box.t3)})
-    if rc != 0:
-        return WARN, "t3 status --json failed"
-    try:
-        connect = json.loads(out)["connect"]
-        if connect is None or connect["enabled"] is False:
-            return SKIP, "T3 Connect off"
-    except (ValueError, KeyError, TypeError):
-        return WARN, "cannot read T3 Connect settings"
-    log = box.t3 / "userdata/logs/boot-service.log"
-    _, recent, _ = run(["tail", "-c", "1048576", str(log)], timeout=3)
-    return connect_log_status(recent)
+        return FAIL, "infinitary status --json failed"
+    if running:
+        return OK, "running"
+    return FAIL, f"not running. Check: journalctl --user -u {INFINITARY_UNIT}"
 
 
 @check("jobs", "user-services", linux_only=True)
@@ -1009,9 +967,9 @@ def jobs_runner(box: Box) -> Result:
 
 def own_service(pid: str) -> bool:
     """If the process runs in a service of its own, which `systemd-run --user` makes. What
-    an agent leaks stays in a scope, or in the service of T3 Code."""
+    an agent leaks stays in a scope, or in the service of Infinitary."""
     unit = read(f"/proc/{pid}/cgroup").strip().rsplit("/", 1)[-1]
-    return unit.endswith(".service") and unit != "t3code.service"
+    return unit.endswith(".service") and unit != INFINITARY_UNIT
 
 
 @check("jobs", "orphans")
@@ -1060,22 +1018,20 @@ def jobs_oom(box: Box) -> Result:
 
 @check("limits", "disk")
 def limits_disk(box: Box) -> Result:
-    # On stick installs the system, T3 database and worktrees can fill independently.
-    t3 = box.t3
-    data = t3 / "userdata"
-    paths = [box.home, data if data.is_dir() else t3, box.home / "Code"]
+    # On stick installs the system and /home can fill independently.
+    paths = [box.home, box.data, box.home / "Code"]
     if box.linux and MANIFEST.is_file():
-        paths = [Path("/"), *paths, t3 / "worktrees", box.home / ".cache", Path("/tmp"), Path("/work")]
+        paths = [Path("/"), *paths, box.home / ".cache", Path("/tmp"), Path("/work")]
         # A failed nofail mount leaves data on root. Check only mounts that the
         # installer made. Installs before December 17 have /work and its binds.
-        volumes = {"/home", "/var/lib/t3", "/work", f"{box.home}/.t3"}
+        volumes = {"/home", "/work"}
         required = set()
         for line in read("/etc/fstab").splitlines():
             fields = line.split()
             if len(fields) < 2 or fields[0].startswith("#"):
                 continue
             source, target = fields[:2]
-            bind = source.startswith(("/work/", "/var/lib/t3/")) and target.startswith(f"{box.home}/")
+            bind = source.startswith("/work/") and target.startswith(f"{box.home}/")
             if target in volumes or bind:
                 required.add(target)
         mounted = {line.split()[4] for line in read("/proc/self/mountinfo").splitlines()}
@@ -1198,10 +1154,7 @@ def limits_reflink(box: Box) -> Result:
     if not box.linux:
         return OK, "APFS clones"
     # Worktrees and clones matter, not home itself. They can be mounts of their own.
-    worktrees = box.t3 / "worktrees"
-    if not worktrees.is_dir():
-        worktrees = box.t3
-    places = [p for p in (worktrees, box.home / "code", box.home / "Code") if p.is_dir()] or [box.home]
+    places = [p for p in (box.data / "worktrees", box.home / "code", box.home / "Code") if p.is_dir()] or [box.home]
     found = {box.label(p): box.fs(str(p))[0] for p in places}
     flat = [f"{p} is {fs}" for p, fs in found.items() if fs not in ("btrfs", "xfs", "zfs")]
     if flat:
@@ -1322,7 +1275,7 @@ def masker(box: str, names, user: str, private=()) -> Callable[[str], str]:
               (r"\b(en|wl|ww)x[0-9a-f]{12}\b", r"\1xMAC"),  # names that systemd makes from the MAC
               (r"\b[0-9a-fA-F]{1,4}(?::[0-9a-fA-F]{0,4}){3,7}\b", "IP")]
     # The name of a project is private too.
-    rules.append((rf"(~/(?:{'|'.join(CODE_ROOTS)}|\.t3/worktrees))/[^\s'\",;:)]+", r"\1/[redacted]"))
+    rules.append((rf"(~/(?:{'|'.join(CODE_ROOTS)}|\.config/infinitary/worktrees))/[^\s'\",;:)]+", r"\1/[redacted]"))
     # Claude Code names a folder after the whole path of a project: /tmp/claude-1000/-home-ann-Code-shop
     rules.append((r"(?<![\w-])(-(?:home|Users)-)[\w-]+", r"\1[redacted]"))
     # With the domain behind it: a log can have the full name when the PC knows only the short one.

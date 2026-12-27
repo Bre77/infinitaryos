@@ -7,7 +7,7 @@
 set -Eeuo pipefail
 export DEBIAN_FRONTEND=noninteractive
 state=/var/lib/t3os
-# T3OS_USER, T3OS_HOSTNAME, T3OS_HOSTNAME_PREFIX, T3CODE_CHANNEL, T3OS_INSTALL_PING (from build.sh).
+# T3OS_USER, T3OS_HOSTNAME, T3OS_HOSTNAME_PREFIX, INFINITARY_CHANNEL, T3OS_INSTALL_PING (from build.sh).
 . /etc/t3os/settings
 user=$T3OS_USER
 current=start
@@ -120,7 +120,7 @@ tailscale_join() {
   "${apt[@]}" update
   "${apt[@]}" install avahi-daemon
   curl -fsSL https://tailscale.com/install.sh | sh
-  # The user runs `tailscale serve` for `t3 pair --tailscale` and the screens.
+  # The user runs `tailscale serve` for the screens.
   tailscale set --operator="$user"
   systemctl enable t3os-tailscale.service
   systemctl start --no-block t3os-tailscale.service
@@ -155,25 +155,32 @@ claude() { as_user 'curl -fsSL https://downloads.claude.ai/claude-code-releases/
 
 codex() { as_user 'curl -fsSL https://chatgpt.com/codex/install.sh | CODEX_NON_INTERACTIVE=1 sh'; }
 
-# The T3 Code server, as a user service.
-t3code() {
-  as_user 'systemctl --user daemon-reload && systemctl --user enable --now t3os-update-agents.timer'
-  as_user "curl -fsSL https://t3.codes/install.sh | T3CODE_CHANNEL=$T3CODE_CHANNEL sh"
-  # Sleep is already masked on stick installs. A headless session cannot
-  # acquire logind's inhibitor. Preserve settings on a retry.
-  as_user 'mkdir -p ~/.t3/userdata && if [ ! -e ~/.t3/userdata/settings.json ]; then
-    (umask 077 && echo "{\"keepAwakeWhileAgentsWork\":false}" >~/.t3/userdata/settings.json)
-  fi'
-  # `t3 service install` alone listens only on the box itself, so no other device
-  # could connect directly. With --lan, private networks and the tailnet reach it, and
-  # each device needs a pairing code.
-  as_user 't3 up --lan --yes'
+# Some steps install packages, and Playwright runs plain `apt-get update` and `apt-get
+# install`: they fail when another apt-get holds the lock, and swap the package lists
+# under it. So these take turns. The order does not matter.
+one_apt() { (flock 9 && "$@") 9>/run/t3os-firstboot/apt.lock; }
+
+# The newest Infinitary package, from the list that its own updater reads. The list has the
+# address and the SHA-256 of each package.
+infinitary_package() {
+  local list=https://raw.githubusercontent.com/infinitary-labs/homebrew-tap/HEAD/infinitary-builds.json
+  local deb=/var/cache/t3os/infinitary.deb build url sha256
+  build=$(curl -fsSL "$list" | jq -r --arg channel "$INFINITARY_CHANNEL" \
+    '.channels[$channel].systems.linux.x64.deb // error("no \($channel) package") | "\(.url) \(.sha256)"')
+  read -r url sha256 <<<"$build"
+  mkdir -p "${deb%/*}"
+  curl -fsSL --retry 3 -o "$deb" "$url"
+  sha256sum -c - <<<"$sha256  $deb"
+  "${apt[@]}" install "$deb"
 }
 
-# Two steps install packages, and Playwright runs plain `apt-get update` and `apt-get
-# install`: they fail when another apt-get holds the lock, and swap the package lists
-# under it. So these two take turns. The order does not matter.
-one_apt() { (flock 9 && "$@") 9>/run/t3os-firstboot/apt.lock; }
+# Infinitary with no window, as a user service. Another computer needs a link from
+# `infinitary link` to control it. The first link also opens port 47623.
+infinitary() {
+  as_user 'systemctl --user daemon-reload && systemctl --user enable --now t3os-update-agents.timer'
+  one_apt infinitary_package
+  as_user 'infinitary start-at-boot'
+}
 
 # Give each download one retry. Leave SSH and the desktop usable if it fails.
 try_tool_install() {
@@ -243,7 +250,7 @@ sysctl -q vm.dirty_expire_centisecs=100 vm.dirty_writeback_centisecs=100
 current=repair_packages
 repair_packages
 
-step storage "setting up swap, T3 Code and /home"
+step storage "setting up swap and /home"
 step name "setting the hostname"
 current=online
 online
@@ -265,7 +272,7 @@ tools=$!
 try_step desktop "installing the agent screen"
 try_step claude "installing Claude Code"
 try_step codex "installing Codex"
-try_step t3code "installing T3 Code"
+try_step infinitary "installing Infinitary"
 ! kill -0 "$tools" 2>/dev/null || status "installing dev tools (slow)"
 if wait "$tools"; then finished+=("installing dev tools"); else failed+=(tools); fi
 # Try the failed steps again for 10 minutes. Then finish without them. Not a number of

@@ -381,7 +381,7 @@ class Spaces:
             self.free[n] = None  # last in line, because a script can still have this DISPLAY
 
     def release(self, n: int) -> None:
-        """The connection of screen n ended. T3 Code ends an agent after Stop, and after 2
+        """The connection of screen n ended. Some apps end an agent after Stop, and after 2
         minutes with nothing to do, and the next message starts it again with the same key.
         So wait for that before the screen goes."""
         with contextlib.suppress(OSError):  # with a full disk, the screen closes now

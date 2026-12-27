@@ -78,7 +78,7 @@ gets the notes for agents only that way. It writes `/etc/codex/managed_config.to
 
 **Never do these:**
 
-- **Do not restart the PC, T3 Code or the user manager** (`user@....service`). That ends
+- **Do not restart the PC, Infinitary or the user manager** (`user@....service`). That ends
   your own session in the middle of the update. Write it under `pending` and tell the
   user. They choose the time.
 - **Do not restart `t3os-spaced` while screens are open.** It closes every agent's

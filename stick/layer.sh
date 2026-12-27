@@ -13,7 +13,7 @@
 #
 # Output, in stick/.cache/:
 #   t3os-packages.squashfs   the layer. It has no secrets, no host keys and nothing from this
-#                            computer. Chrome, Claude Code, Codex and T3 Code are not in it:
+#                            computer. Chrome, Claude Code, Codex and Infinitary are not in it:
 #                            first boot gets them from their makers
 #   t3os-packages.txt        the packages in it: package, version, source, source version
 #
