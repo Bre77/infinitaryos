@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# T3 uses these user-local CLIs without an interactive session to update them.
+# Infinitary uses these user-local CLIs without an interactive session to update them.
 # Try both tools even if one update fails. Existing sessions keep running.
 set -uo pipefail
 export PATH="$HOME/.local/bin:/usr/local/bin:/usr/bin:/bin"

@@ -515,14 +515,14 @@ class DoctorTests(unittest.TestCase):
         self.assertEqual(clean(plain), plain)
         self.assertEqual(doctor.masker("box", {"t3os"}, "octocat")(plain), plain, "a PC that is called t3os")
         self.assertEqual(clean("sk-" + "a1b2c3d4e5f6"), "[redacted]")
-        self.assertEqual(clean("'/home/octocat/Code/secret/a.py' and ~/.t3/worktrees/secret/x, ~/.t3/userdata"),
-                         "'~/Code/[redacted]' and ~/.t3/worktrees/[redacted], ~/.t3/userdata")
+        self.assertEqual(clean("'/home/octocat/Code/secret/a.py' and ~/.config/infinitary/worktrees/secret/x, ~/.config/infinitary/logs"),
+                         "'~/Code/[redacted]' and ~/.config/infinitary/worktrees/[redacted], ~/.config/infinitary/logs")
 
     def test_mask_hides_the_folder_names_of_claude_code(self):
         clean = doctor.masker("box", {"attic"}, "octocat")
         self.assertEqual(clean("/tmp/claude-1000/-home-octocat-Code-my-shop/tasks/a.output"),
                          "/tmp/claude-1000/-home-[redacted]/tasks/a.output")
-        self.assertEqual(clean("-home-octocat--t3-worktrees-shop\n'/Users/octocat/.claude/projects/-Users-octocat-src-shop'"),
+        self.assertEqual(clean("-home-octocat--config-infinitary-worktrees-shop\n'/Users/octocat/.claude/projects/-Users-octocat-src-shop'"),
                          "-home-[redacted]\n'~/.claude/projects/-Users-[redacted]'")
         plain = "tool --home-dir /srv -home, the user-home-page"
         self.assertEqual(clean(plain), plain)

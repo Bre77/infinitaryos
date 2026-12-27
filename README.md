@@ -3,6 +3,11 @@
 > [!WARNING]
 > This is an early alpha release. Use with caution. I'm sorry in advance for all the issues 🙃
 
+> [!NOTE]
+> This is a fork of [t3os](https://github.com/pingdotgg/t3os) that installs
+> [Infinitary](https://getinfinitary.com) in place of T3 Code. The commands and folders on the PC
+> are still called `t3os`.
+
 ## t3os is not for you.
 
 It's not for me either. t3os was built for your agents.
@@ -45,12 +50,12 @@ Everything below this was written by my LLMs, not me.
 
 ## Start
 
-**This erases the spare PC.** Open a coding agent on your own computer: T3 Code, Claude Code or
+**This erases the spare PC.** Open a coding agent on your own computer, such as Claude Code or
 Codex. Paste this:
 
 ```text
 Set up t3os for me. Run this command, then follow ~/t3os/setup/PLAYBOOK.md:
-curl -fsSL -o ~/t3os.tar.gz https://github.com/pingdotgg/t3os/releases/latest/download/t3os.tar.gz && mkdir ~/t3os && tar xzf ~/t3os.tar.gz -C ~ && rm ~/t3os.tar.gz
+git clone https://github.com/Bre77/infinitaryos ~/t3os
 If ~/t3os already exists, use that folder.
 ```
 
@@ -78,11 +83,9 @@ has the longer story.
 - **It lets you in over SSH, with your key only.** A firewall refuses other new
   connections from the internet. Your own network can open what an agent starts. The
   disk is not encrypted. Read [Security](docs/security.md).
-- **It counts itself once.** After the install, the PC sends us one anonymous "install
-  completed" ping. [See all of it, or turn it off](docs/security.md#what-t3os-sends).
 
-It installs normal Ubuntu 26.04 Server with Claude Code, Codex, [T3 Code](https://t3.codes)
-and the settings that agents need. It is not a new Linux distribution.
+It installs normal Ubuntu 26.04 Server with Claude Code, Codex,
+[Infinitary](https://getinfinitary.com) and the settings that agents need. It is not a new Linux distribution.
 
 ## What you need
 
@@ -93,6 +96,7 @@ and the settings that agents need. It is not a new Linux distribution.
   through WSL2, but nobody has tried it on a real PC.
 - An Ethernet cable for the first start, if you can. Wi-Fi also works.
 - A Claude or ChatGPT account, or an API key
+- [Infinitary](https://getinfinitary.com/downloads/) on your own computer, to control the one on the PC
 - Optional: [Tailscale](https://tailscale.com), to reach the PC from anywhere
 
 No spare PC yet? [Try it in a virtual machine](docs/setup-by-hand.md#try-it-in-a-virtual-machine).
@@ -103,7 +107,7 @@ No spare PC yet? [Try it in a virtual machine](docs/setup-by-hand.md#try-it-in-a
 
 Checked on 2026-12-26.
 
-**Tested:** the full install test passes in virtual machines (smallest: 8 GB of RAM and
+**Tested, before this fork put in Infinitary:** the full install test passes in virtual machines (smallest: 8 GB of RAM and
 a 64 GB disk). 0.0.2 was installed on one real PC by
 an early tester, and several more installs have finished since then. 0.0.1 was installed over Wi-Fi on a Minisforum mini PC (AMD Ryzen 7 255); its first
 start took 10 minutes with no failed steps. Three more mini PCs (AMD Ryzen, Intel Core
@@ -136,14 +140,14 @@ before you choose a PC.
 
 ## Help
 
-Open an [issue](https://github.com/pingdotgg/t3os/issues). Say which PC you have and
+Open an [issue](https://github.com/Bre77/infinitaryos/issues). Say which PC you have and
 what its screen shows. In `~/t3os` on your own computer, run
 `bin/t3os-doctor --share t3os` and add what it prints. It hides names and addresses.
 Report security problems [in private](SECURITY.md).
 
 An agent on the PC can also write the report: ask it to "report this to t3os". It
-shows you the text, and sends it to us [in private](docs/security.md#what-t3os-sends)
-when you say yes. We cannot answer those.
+shows you the text, and sends it to the original t3os project [in private](docs/security.md#what-t3os-sends)
+when you say yes. Nobody can answer those.
 
 ## Known catches
 
@@ -282,12 +286,15 @@ virtual machine on 2026-12-20. Where no real hardware was tested, the text says 
 - **Open:** Avahi takes its own packet for another PC with the same name. It is rare. A
   later release can prevent it.
 
-### T3 Code says that the tunnel address did not resolve
+### Infinitary on your computer cannot reach the PC
 
-- **You see:** the PC looks offline in T3 Code, but SSH works.
-- **Check:** `t3 connect status` says `missing from public DNS`.
-- **Do:** `t3 service restart`. The PC is back after about 30 seconds.
-- **Open:** T3 Code does not repair this by itself yet.
+- **You see:** the link from the PC does not work, or the PC looks offline in Infinitary, but
+  SSH works.
+- **Check:** `infinitary status` says if it runs. Both computers must be in the same local
+  network or tailnet.
+- **Do:** if it does not run, `infinitary start-at-boot` starts it. Then make a new link with
+  `infinitary link`: each one works once, for ten minutes, and has the addresses that the PC had
+  when you made it. So join Tailscale first.
 
 ### The PC leaves your tailnet after 180 days
 
@@ -318,7 +325,7 @@ virtual machine on 2026-12-20. Where no real hardware was tested, the text says 
 ### The doctor prints warnings on a healthy PC
 
 A `WARN` for `sandbox.harness` is normal. Claude Code and Codex ask for permission when you
-start them over SSH. In T3 Code you choose this for each thread. Look at all other lines.
+start them over SSH. Look at all other lines.
 
 ### Use Linux 7.0 instead of 7.3
 

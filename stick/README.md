@@ -48,16 +48,16 @@ so run `T3OS_LAYER="$HOME/my layer" stick/build.sh` to use the same path.
 | `T3OS_HOSTNAME_PREFIX` | For several PCs from one stick: the prefix, and then the last 4 characters of the MAC address | `t3os` |
 | `T3OS_TIMEZONE` | For example `Europe/Berlin` | This computer's zone |
 | `T3OS_PASSWORD_HASH` | Password for the PC's own keyboard, from `openssl passwd -6`. The `openssl` of macOS cannot make it, the one from Homebrew can | Locked |
-| `T3CODE_CHANNEL` | `stable` or `nightly`. You cannot go back from nightly until stable has caught up | `stable` |
+| `INFINITARY_CHANNEL` | `stable` or `alpha` | `stable` |
 | `WIFI_SSID`, `WIFI_PASS_FILE` | Wi-Fi with a normal password (WPA personal) | Ethernet only |
 | `TS_AUTHKEY_FILE`, `TS_TAGS` | Tailscale auth key, or an OAuth client secret with its tags | Not joined |
-| `T3OS_INSTALL_PING` | `0` turns off the [anonymous ping](../docs/security.md#what-t3os-sends) after the install. `DO_NOT_TRACK=1` does too | `1` |
+| `T3OS_INSTALL_PING` | `1` turns on the [anonymous ping](../docs/security.md#what-t3os-sends) to the original t3os project after the install. `DO_NOT_TRACK=1` wins | `0` |
 | `T3OS_HOME` | Folder for the SSH host key and `known_hosts` | `~/.config/t3os` |
 | `T3OS_LAYER` | A [package layer](#package-layer) that you built, or `none` | The one of the release |
 
 ## What it installs
 
-- **Agents:** Claude Code, Codex, OpenCode, T3 Code
+- **Agents:** Claude Code, Codex, OpenCode, Infinitary
 - **Languages:** Node (with Vite+, pnpm, Bun and fnm), Python (with uv), Go, Rust, and
   a C compiler
 - **Tools:** Git, GitHub CLI, ripgrep, fd, jq, tmux, ffmpeg, ImageMagick, SQLite,
@@ -106,17 +106,13 @@ The installer uses one disk.
 |---|---|---|
 | `/` | Ubuntu and `/tmp` | Up to 100 GiB, ext4 |
 | Swap | More room when memory is full | 32 GiB or the size of the RAM, whichever is larger, but at most an eighth of the disk |
-| `/var/lib/t3` | `~/.t3/userdata` and `~/.t3/runtime` | A quarter of the rest, from 32 to 128 GiB, XFS |
 | `/home` | Projects, worktrees, caches and agent data | Everything else, XFS |
 
-- `/home` gets about 44 GB on a 128 GB disk, 74 GB on 256 GB, and 248 GB on 500 GB.
-- T3 Code's database has its own volume, so a full `/home` cannot stop it. With
-  less than 64 GiB left after swap, it stays on `/home`.
-- Everything else is on one mount, because hard links do not work across mounts.
+- All of it is on one mount, because hard links do not work across mounts. Infinitary keeps
+  its worktrees in its data folder, `~/.config/infinitary`, so that is there too. A full
+  `/home` can stop Infinitary, and the doctor warns before that.
 - If `/home` cannot mount, the PC still starts, and SSH uses a copy of the home
   folder on the root volume. The first login can then take 3 minutes.
-- To put T3 Code's data on a second SSD, see the
-  [playbook](../setup/PLAYBOOK.md#second-ssd-on-a-new-box).
 
 ## Screens
 
@@ -125,21 +121,18 @@ The `desktop` MCP server asks for it at the first desktop action. The screen and
 its apps end 30 minutes after the session ends. Apps that the desktop tools start
 can use at most 6 GB of memory and 1 GB of swap for each screen.
 
-- Shells and T3 Code start without a `DISPLAY`. A stuck X server can stop even a
+- Shells start without a `DISPLAY`, and Infinitary makes a hidden one of its own. A stuck X server can stop even a
   headless Chromium that inherits it.
 - After an agent calls `screen_info`, its next shell command gets the display of
   its screen. `agent-shell.sh` does this, through `BASH_ENV` for Codex and a
   `SessionStart` hook for Claude Code. An explicit `DISPLAY` wins (for example
   from SSH or `xvfb-run`), except one inherited from an outer agent that started
   this one.
-- Shells also get the variables of the T3 Code service, such as `T3CODE_HOME`. If an
-  agent starts a test copy of T3 Code, that copy can use your real data.
 - Codex keeps one `desktop` process for each thread until its app server restarts. Each
   one uses about 15 MB.
 - The main screen is `:99`, on VNC port 5999. Screen N is `:100+N`, on VNC port
   5910+N. `tailscale serve` shares the ports on your tailnet.
-- T3 Code ends an agent after **Stop**, and 2 to 8 minutes after its last answer. The
-  next message starts it again, and its first desktop action gives it the same screen
+- An app can end an agent and start it again with the next message. Its first desktop action gives it the same screen
   back. At most 3 screens wait like this. With more, the oldest one closes early.
 - `t3os-spaced` keeps a silent viewer on each screen. With no viewer, Xvnc shows one
   frame a second, and apps that wait for each frame look frozen.
@@ -148,7 +141,7 @@ can use at most 6 GB of memory and 1 GB of swap for each screen.
 
 The screens are made for agents, who see them only in screenshots:
 
-- **1440x900.** Chrome and the main window of T3 Code fill the screen. If a command
+- **1440x900.** Chrome and the window of Infinitary fill the screen. If a command
   gives Chrome a size, Chrome keeps it (`/usr/local/bin/google-chrome`).
 - **The bar is at the bottom,** so a point in a full-size app is the same point on the
   screen. It names the open windows. The active one has a pink line.
@@ -264,7 +257,7 @@ The main files in `root/`:
 | File | Does |
 |---|---|
 | `usr/local/sbin/t3os-firstboot` | All steps of the first start. Each step leaves a stamp in `/var/lib/t3os`, so a retry skips finished steps. The dev tools install next to the agent screen and the agents. A blocked website does not stop the other steps |
-| `usr/local/lib/t3os/storage.sh` | Swap, T3 Code data and `/home` |
+| `usr/local/lib/t3os/storage.sh` | Swap and `/home` |
 | `usr/local/lib/t3os/clock.py` | Corrects a wrong clock |
 | `usr/local/lib/t3os/packages.sh` | The names of the packages, for first boot and `layer.sh` |
 | `usr/local/lib/t3os/release` | Prints the version, such as `Alpha Release 0.0.1 (a9ff2c4)`, from the history |

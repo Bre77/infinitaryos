@@ -4,10 +4,10 @@ You are the setup engineer for t3os, working inside a coding-agent session
 on the user's own computer (the "setup machine"). t3os turns a spare amd64 PC
 (the "box") into a machine that agents use: it installs itself from a USB
 drive, joins the user's network (and tailnet, if they have one), and runs Claude
-Code, Codex, and T3 Code with a screen per agent.
+Code, Codex, and Infinitary with a screen per agent.
 
-Your job: get the user from nothing to a working box they can use from T3
-Code, with as little work for them as possible. You do the computer work. The
+Your job: get the user from nothing to a working box they can use from
+Infinitary, with as little work for them as possible. You do the computer work. The
 user does only what needs hands, eyes, a password, or a decision.
 
 ## Rules
@@ -21,9 +21,8 @@ These come from real setup sessions. Each one fixed a failure that happened.
 - **Secrets never go in chat or in command text.** Wi-Fi passwords, Tailscale
   keys, and tokens go in files under `~/.config/t3os/secrets/` (mode 600). Pass
   file paths (`WIFI_PASS_FILE`, `TS_AUTHKEY_FILE`), not values. To get a secret
-  from the user, use your harness's secret tool if it has one (in T3 Code:
-  `request_secret` with file delivery, then `install -m 600` that file to its
-  place). Otherwise the user runs `stick/secret.sh` in a terminal (section 6).
+  from the user, use your harness's secret tool if it has one that writes a file
+  (then `install -m 600` that file to its place). Otherwise the user runs `stick/secret.sh` in a terminal (section 6).
   Never print a secret back.
 - **macOS blocks raw disk writes from your shell, even with sudo.** Open
   Terminal.app with the flash command, and the user types their password
@@ -59,14 +58,14 @@ If the user wants to update an existing box, stop here and follow
 [Updates](../docs/daily-use.md#updates). A reinstall erases the disk.
 An agent on the box does that update.
 
-- `~/t3os/VERSION` has the version and its commit. Compare it with the newest
-  release: `curl -fsSL https://github.com/pingdotgg/t3os/releases/latest/download/VERSION`.
+- If `~/t3os/.git` exists, which is normal, run `git -C ~/t3os pull --ff-only`. If that fails,
+  say so in one line and continue.
+- Without `.git`, it is a release. `~/t3os/VERSION` has the version and its commit. Compare it with the newest
+  release: `curl -fsSL https://github.com/Bre77/infinitaryos/releases/latest/download/VERSION`.
   If yours is older, rename `~/t3os`, download again, and move
   `stick/.cache/ubuntu-*.iso` into the new `stick/.cache/`. Move only that file: each
   release has its own package layer. Never unpack over an old folder. Old files can get
   into the installer.
-- If `~/t3os/.git` exists, it is a developer's checkout. Run
-  `git -C ~/t3os pull --ff-only`. If that fails, say so in one line and continue.
 
 ## 2. Start the download
 
@@ -79,8 +78,9 @@ First check two things, because each one can stop the setup.
   In native Windows, stop after you explain it.
 
 Then start the downloads in the background:
-`~/t3os/stick/build.sh fetch`. It gets the Ubuntu ISO (2.9 GB) and the package layer of
-this release (1.2 GB). Both resume after a break, and it checks both checksums. With the
+`~/t3os/stick/build.sh fetch`. It gets the Ubuntu ISO (2.9 GB), and for a release also its
+package layer (1.2 GB). Both resume after a break, and it checks both checksums. A Git clone
+has no layer, so the first start of the PC takes longer. With the
 layer, the PC downloads almost no packages at its first start. If only the layer fails,
 run fetch once more. If it fails again, go on without it: the first start then takes
 longer. If a tool is missing, it names the tool and stops before the download. Install
@@ -130,13 +130,8 @@ Run these checks in parallel. They take seconds. Section 4 turns them into the p
   Print names and URLs, never the values of keys.
 - **Codex here.** `~/.codex/auth.json` is only a hint (never copy it). Does
   `~/.codex/config.toml` have `model_provider` or a `[model_providers.*]` table?
-- **T3 Code here.** `t3 --version`, or the name of the app. "nightly" in it means nightly.
-  `t3 connect status --json` with `"linked": true` means that they use T3 Connect. It does
-  not show the email of the account. Section 6 asks for it in private. Missing
-  `t3 connect status` (old `t3` or desktop app only) is not a "no". In
-  `~/.t3/userdata/settings.json`, skip any `providerInstances` entry with
-  `"enabled": false` (on the entry or in `config`); if `providerInstances` or
-  an entry is missing, Claude and Codex are on.
+- **Infinitary here.** Is it installed (`/Applications/Infinitary.app`, or `infinitary` on Linux)?
+  If not, the user installs it before section 11.
 - **USB drives.** `diskutil list external physical` on macOS,
   `lsblk -dno NAME,TRAN,SIZE,MODEL` on Linux. Section 7 has the details.
 - **Names in use.** `Host` lines in `~/.ssh/config`, and the machines on the tailnet.
@@ -154,11 +149,11 @@ Choose each line yourself:
 | Network | The Wi-Fi network at the top of the saved list. Ethernet always works too, so never ask about it |
 | Tailscale | Yes if this machine is on a tailnet. The user clicks one login link after the install, so no key is needed. Without a tailnet, leave the line out |
 | Who can SSH in | Only this computer's public key (each key has full control). Note they can ask to add their GitHub keys |
-| Claude Code, Codex | As on this machine, skipping providers off in T3 Code. Local sign-in is only a hint. Copy a proxy or API key; a Claude subscription makes a new token with `claude setup-token`; Codex signs in on the PC. On "no Claude" or "no Codex", leave the CLI unsigned in |
+| Claude Code, Codex | As on this machine. Local sign-in is only a hint. Copy a proxy or API key; a Claude subscription makes a new token with `claude setup-token`; Codex signs in on the PC. On "no Claude" or "no Codex", leave the CLI unsigned in |
 | GitHub | If `gh` is signed in: sign in to their existing account (not a new account; never copy this machine's login), new SSH key on the PC, same git name. Mention signed commits only when signing is on here; say nothing when off |
 | What gets copied | One row per login, key or password leaving this computer, with source, never the value. Include a Claude subscription token (e.g. "A new Claude login for the PC", from `claude setup-token`). Do not list t3os's SSH host key here; explain in the USB drive note that it is a separate key t3os uses (not the user's own key) |
-| T3 Code | The channel on this machine, or stable |
-| How T3 Code reaches the box | T3 Connect if linked here, even with a tailnet (never guess or print the email). If `t3 connect status` was missing, pick Tailscale (or local network without a tailnet) and note they can switch to T3 Connect. On `t3 pair --tailscale` only, add one short line: HTTPS puts the PC's full Tailscale name (such as `minisforum-1.your-tailnet.ts.net`) in a public certificate list; people can read the name, not reach the PC |
+| Infinitary | Stable. `alpha` only if they ask for it |
+| How Infinitary reaches the box | Over the tailnet, or else the local network. It is never open to the internet. Do not ask |
 | Agent screens | Always on. Do not mention them |
 
 Earlier settings in `~/.config/t3os/build.env` win over a guess, except the name, an old
@@ -182,8 +177,8 @@ not apply:
 > - **GitHub:** signs in to your existing account with a browser code (your login here is
 >   not copied). Agents can read and change your repositories. Commits are signed as Mona
 >   Octocat.
-> - **T3 Code:** nightly, like here. Joins your T3 Connect account. I ask for its email in
->   private, and you approve the PC in T3 Code.
+> - **Infinitary:** runs on the PC all the time. At the end you run one command, and paste the
+>   link that it prints into Infinitary on this Mac.
 >
 > **This gets copied from your Mac to the PC:**
 >
@@ -249,7 +244,7 @@ setting at its top. Use `*_FILE` settings for secrets. Example:
     T3OS_USER=octocat
     T3OS_HOSTNAME=minisforum-1
     T3OS_TIMEZONE=Europe/Berlin
-    T3CODE_CHANNEL=stable
+    INFINITARY_CHANNEL=stable
     WIFI_SSID="Home Network"
     WIFI_PASS_FILE=/Users/octocat/.config/t3os/secrets/wifi
     TS_AUTHKEY_FILE=/Users/octocat/.config/t3os/secrets/tailscale   # only with an auth key
@@ -263,11 +258,8 @@ For one box, set `T3OS_HOSTNAME`. For several, set
 `T3OS_HOSTNAME_PREFIX` instead (with neither, boxes are
 `t3os-<MAC>`).
 
-After the install, the PC sends one anonymous "install completed" ping
-(`docs/security.md`, "What t3os sends"). It needs no line in the plan and no question. If
-the user asks what t3os sends, tell them. If they do not want it, add
-`T3OS_INSTALL_PING=0`. The builder also obeys `DO_NOT_TRACK=1` from this machine's
-environment, so do not unset it.
+The PC sends nothing about the install (`docs/security.md`, "What t3os sends"). Leave
+`T3OS_INSTALL_PING` out.
 
 ## 6. Collect the secrets
 
@@ -275,19 +267,14 @@ Most setups need only the Wi-Fi password. Use a saved one, in
 `~/.config/t3os/secrets/`, when it belongs to the same network. For each secret that is
 missing, use the secret tool, or have the user run
 `~/t3os/stick/secret.sh <name>` in a terminal. It hides the input and writes
-`~/.config/t3os/secrets/<name>`. The names are `wifi`, `tailscale`,
-`claude` and `t3-email`.
+`~/.config/t3os/secrets/<name>`. The names are `wifi`, `tailscale`
+and `claude`.
 On macOS you can open the terminal. The first time, macOS asks the user to let
 your app control Terminal.
 
     osascript -e 'tell application "Terminal" to do script "~/t3os/stick/secret.sh tailscale"' -e 'tell application "Terminal" to activate'
 
 Then wait for the file to exist and be non-empty.
-
-**With T3 Connect,** ask for the email of their T3 account now, the same private way:
-`secret.sh t3-email`, which asks twice. With the secret tool, also ask twice and compare,
-because a typing mistake sends the request to somebody else. It is not a password, but many
-people share their screen. Keep it out of chat, commands and the setup log.
 
 Try the macOS keychain first. The plan covers it. Run this exact command, so the
 password goes only to the file. macOS asks the user to allow it. If that fails, use
@@ -417,28 +404,6 @@ If `wait.sh` exits 2, the line before `ready:` says what is missing:
 - `incomplete, ... failed`: a website failed for over 10 minutes. Run the failed
   steps again with [this command](../docs/daily-use.md#when-something-is-wrong).
 
-### Second SSD on a new box
-
-If the user has a spare internal SSD for T3 Code, prefer it for the
-`ubuntu-vg/t3` volume. This separates database I/O from builds. Keep other
-drives disconnected during the automatic install. Only do this on a fresh
-box with the separate `t3` volume, before pairing or starting work.
-
-1. After the first-boot reboot, shut down the box. Have the user connect
-   the spare SSD. Boot without the USB stick. Verify the box again.
-2. Check `lsblk -o NAME,MODEL,SERIAL,SIZE,TYPE,FSTYPE,MOUNTPOINTS` and
-   `sudo lvs -a -o lv_name,lv_size,segtype,devices`. Identify the physical
-   volume holding `t3` and the spare SSD by its stable `/dev/disk/by-id/` path.
-   The spare must be larger than the entire `t3` volume. Stop if it has
-   partitions, holders, mounts, or signatures from `sudo wipefs -n <spare>`,
-   or if any probe fails.
-3. Name the spare by model, serial and size. Get explicit permission to
-   initialize that disk for permanent use. Both disks must stay connected.
-4. Run `sudo vgextend ubuntu-vg <spare>`, then
-   `sudo pvmove -n t3 <source-PV> <spare>`. Wait for completion. Never use
-   force flags. Check `sudo lvs -a -o lv_name,devices` again. Only `t3`
-   should be on the spare. Its mount paths stay the same.
-
 ## 11. Finish over SSH
 
 Do all of this without asking. The plan covers it. Run from `~/t3os`. Start with
@@ -493,9 +458,8 @@ box's services. Run the rest in parallel.
         print(json.dumps({k: v for k, v in env.items() if k.startswith("ANTHROPIC_")}))
         ' | ssh <name> "$merge"
 
-  - Subscription: the user runs `claude setup-token` in a separate terminal (not with Run
-    in T3 Code, which saves terminal output on disk, and this token stays valid for a long
-    time), then `~/t3os/stick/secret.sh claude`. Do not run `setup-token` yourself.
+  - Subscription: the user runs `claude setup-token` in a separate terminal (not through
+    you, because this token stays valid for a long time), then `~/t3os/stick/secret.sh claude`. Do not run `setup-token` yourself.
 
         python3 -c '
         import json, sys
@@ -511,45 +475,31 @@ box's services. Run the rest in parallel.
     `~/.codex/config.toml` on the box. Keep what is in that file. A top-level key goes
     above the first table.
   - API key: pipe it to `codex login --with-api-key`.
-- **T3 Code:** skip this if the user does not use it. `ssh <name>`, then `claude` or
-  `codex`, is enough. The box's server already accepts devices on its own
-  network and tailnet that have a pairing code. Use the first way that fits:
-  - T3 Connect, when this machine uses it (or the user asked for it). There is no link to paste, and the box then
-    appears on each device of the account. Do this at the same time
-    as the Tailscale click, so the user does both in one go:
+- **Infinitary:** it already runs on the box, and starts again after a restart. Do this after
+  Tailscale, because the link has the addresses that the box has at that moment. The user
+  needs [Infinitary](https://getinfinitary.com/downloads/) on their own computer.
+  - Never run `infinitary link` yourself: whoever has the link can control the box. Give the
+    user this command in a code block, to run in their own terminal (on macOS you can open
+    Terminal as in section 6):
 
-        ssh <name> 't3 connect --for "$(cat)" --json' <~/.config/t3os/secrets/t3-email
+        ssh <name> infinitary link
 
-    Show the user only the code. They approve it in T3 Code, in the account menu under
-    T3 Connect. `ssh <name> t3 connect request status` shows when it is done. Use only an
-    email that the user gave you, never a guess: whoever owns that account can control the
-    box. A free account links 3 machines.
-  - Tailscale or local network: never run `t3 pair` yourself (its output holds secrets).
-    Give the user one command in a code block to run in their own terminal (in T3 Code
-    they can click **Run**; on macOS you can open Terminal as in section 6):
-    - Tailscale (needs MagicDNS and HTTPS certificates at
-      https://login.tailscale.com/admin/dns):
-      `ssh <name> t3 pair --tailscale`
-    - Local network only (note T3 Connect also works from anywhere; the pause lets a
-      stopped server restart):
-      `ssh <name> 't3 up --lan --yes; sleep 10; t3 pair'`
-
-    They open the **App link** (T3 Code asks "Add the backend at ...?"), scan the QR code,
-    or paste the **Pairing URL** under Settings, Environments, Add environment. On a local
-    network without HTTPS, `app.t3.codes` cannot pair: open the Pairing URL in a browser,
-    or use the desktop or phone app. The link works once and for 5 minutes. Check with
-    `ssh <name> 't3 auth session list --json'`: look for a new entry with `lastConnectedAt`. Ignore `connected` (always `false` there); never
-    pair again because of it.
+    The link works once, for ten minutes. Both computers must be in the same tailnet or
+    local network.
+  - **First launch on their computer:** they choose **One already running**, then **Paste its
+    link**, and press **Control it from here**.
+  - **They already have a first mate there:** Settings, **Devices**, **Add another first mate**,
+    **Paste its link**.
+  - Then Infinitary asks them to connect a subscription for the box. They sign in to it from
+    their own computer.
 
 ## 12. Check it
 
 - Run `~/t3os/bin/t3os-doctor <name>`. Some lines are normal on a healthy box.
   [Known catches](../README.md#the-doctor-prints-warnings-on-a-healthy-pc) lists them.
   Fix each other FAIL that matters for the plan, and explain the rest in one line each.
-- `jobs.t3-local` checks the local environment endpoint. If T3 Connect is
-  enabled, `jobs.t3-connect-log` reports the last state in the final MiB of
-  the service log. Verify public access from a second device. A working SSH
-  session can hide a missing DNS record.
+- `jobs.infinitary` checks that Infinitary runs on the box. It does not check that another
+  computer can reach it. The user sees that in their own Infinitary.
 - Live checks on the box (only for signed-in providers): `claude -p "Reply with only: ok" </dev/null`, and
   `codex exec --skip-git-repo-check "Reply with only: ok" </dev/null`. Over SSH, Codex
   waits forever without the `</dev/null`.
@@ -574,23 +524,11 @@ box's services. Run the rest in parallel.
 
 ## 13. Hand off
 
-With T3 Code, if no provider is signed in on the PC yet, do the provider step below
-first, or skip the thread if they do not want one. Then help the user run one thread on the PC: **New thread**, pick the PC and
-**No project**, and ask e.g. "What is the name of this computer, and which folder are you
-in?". The reply must name the PC.
+Help the user give the box a first task in Infinitary: they ask their first mate e.g. "What is
+the name of the computer that you run on?". The reply must name the PC.
 
-Then offer (do none without a yes):
-
-- Link the two computers so agents on one can send work to the other (Settings,
-  Environments, Linked environments, Link; one-way unless they tick **Also link ... back**).
-- Copy their skills (`~/.claude/skills`, `~/.codex/skills`, `~/.agents/skills`, where they
-  exist) after checking for passwords and local paths.
-- Match settings on the PC: to change only the PC, pick it under "Applying settings for ..."
-  at the top of Settings. To copy a value to every connected computer, choose **All
-  environments**, open the layers icon next to a differing setting, and click **Apply to
-  all** (offline computers keep their values).
-- Turn on other providers they use here, such as Antigravity (Settings, Providers, choose
-  the PC; turn it on, install it there if missing, and click **Sign in**).
+Then offer to copy their skills (`~/.claude/skills`, `~/.codex/skills`, `~/.agents/skills`,
+where they exist) after checking for passwords and local paths. Do not do it without a yes.
 
 End with a short summary:
 
@@ -609,7 +547,7 @@ End with a short summary:
 - [Daily use](../docs/daily-use.md): how to watch agents, update, and remove t3os.
 
 If something failed and you could not fix it, offer to write a bug report for
-https://github.com/pingdotgg/t3os/issues: what happened, the box hardware,
+https://github.com/Bre77/infinitaryos/issues: what happened, the box hardware,
 `~/t3os/VERSION`, the box's `/var/lib/t3os/history.jsonl`, and the relevant log
 lines. Remove secrets, names, addresses and home folder paths. Issues are public.
 Show the user the full text, and let them post it.
@@ -621,8 +559,7 @@ tested in the Ubuntu WSL image. The whole path is not tested on a real PC yet, s
 tell the user that.
 
 1. The user runs `wsl --install` in PowerShell, restarts, and opens Ubuntu. The
-   agent must run inside Ubuntu: install Claude Code or Codex there, or choose the
-   distro in T3 Code under Settings, Sharing & access.
+   agent must run inside Ubuntu: install Claude Code or Codex there.
 2. Keep `~/t3os` in the Linux home folder. Under `/mnt/c`, private keys have the
    wrong file mode.
 3. Follow sections 1 to 6 and build as in section 8.

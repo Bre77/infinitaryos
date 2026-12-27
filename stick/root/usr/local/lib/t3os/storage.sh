@@ -19,23 +19,12 @@ make_swap() {
 }
 
 # On a retry the LV can already exist, even if the next mkfs or mount failed.
-make_data_volumes() {
-  local size free
-  lvs "$vg/home" &>/dev/null && return 0
-  free=$(vg_gib vg_free)
-  # T3 Code's data gets a quarter of the space, 32 to 128 GiB, so a full /home
-  # cannot stop its database. A small disk has one volume.
-  if ((free >= 64)) && ! lvs "$vg/t3" &>/dev/null; then
-    size=$((free / 4))
-    ((size >= 32)) || size=32
-    ((size <= 128)) || size=128
-    lvcreate -y -n t3 -L "${size}g" "$vg"
-  fi
-  lvcreate -y -n home -l 100%FREE "$vg"
+make_home() {
+  lvs "$vg/home" &>/dev/null || lvcreate -y -n home -l 100%FREE "$vg"
 }
 
 # nofail keeps SSH available for repairs. Order the mounts before the
-# lingering user manager, which starts T3 Code without waiting for a login.
+# lingering user manager, which starts Infinitary without waiting for a login.
 mount_storage() {
   local source=$1 target=$2 type=$3 opts=$4
   # An unmounted directory belongs to root. A missing mount must not
@@ -47,15 +36,16 @@ mount_storage() {
 }
 
 storage() {
-  local vg home=/home/${user:?} d tmp uid
+  local vg tmp uid
   vg=$(lvs --noheadings -o vg_name "$(findmnt -no SOURCE /)" | tr -d ' ')
-  uid=$(id -u "$user")
+  uid=$(id -u "${user:?}")
   make_swap
-  make_data_volumes
+  make_home
   grep -q "^/dev/$vg/swap " /etc/fstab || echo "/dev/$vg/swap none swap sw 0 0" >>/etc/fstab
 
   # /home is one XFS volume with no mounts between repos, worktrees and package
-  # caches, because hard links do not work across mounts. The copy that stays
+  # caches, because hard links do not work across mounts. Infinitary keeps its worktrees in
+  # its data folder, ~/.config/infinitary, so that is here too. The copy that stays
   # on the root volume keeps SSH working if this mount fails.
   [[ $(blkid -s TYPE -o value "/dev/$vg/home") == xfs ]] || mkfs.xfs -m reflink=1 -L home "/dev/$vg/home"
   if ! mountpoint -q /home; then
@@ -66,20 +56,6 @@ storage() {
     rmdir "$tmp"
   fi
   mount_storage "/dev/$vg/home" /home xfs noatime
-
-  # T3 Code makes its update backups with reflinks, so the database and the
-  # backups (runtime/db-backup) share this volume.
-  if lvs "$vg/t3" &>/dev/null; then
-    [[ $(blkid -s TYPE -o value "/dev/$vg/t3") == xfs ]] || mkfs.xfs -m reflink=1 -L t3 "/dev/$vg/t3"
-    mount_storage "/dev/$vg/t3" /var/lib/t3 xfs noatime
-    install -d -m 700 -o "$user" -g "$user" "$home/.t3"
-    for d in userdata runtime; do
-      # Never hide data. Only an empty folder can be from an interrupted setup.
-      mountpoint -q "$home/.t3/$d" || [[ ! -e $home/.t3/$d ]] || rmdir "$home/.t3/$d"
-      install -d -m 700 -o "$user" -g "$user" "/var/lib/t3/$d"
-      mount_storage "/var/lib/t3/$d" "$home/.t3/$d" none bind,x-systemd.requires=/var/lib/t3
-    done
-  fi
   systemctl daemon-reload
   swapon -a
 }

@@ -39,7 +39,7 @@ from pathlib import Path
 from typing import Callable, List, NamedTuple, Optional, Tuple
 from urllib.parse import urlencode
 
-GITHUB = "https://github.com/pingdotgg/t3os/releases"
+GITHUB = "https://github.com/Bre77/infinitaryos/releases"
 INGEST = "https://ingest.t3.codes/v2/events"
 # For tests. Every output that used one of them says so.
 RELEASES = os.environ.get("T3OS_RELEASES_URL", GITHUB).rstrip("/")
@@ -678,7 +678,7 @@ def recent(when) -> bool:
 
 def notice(entries: List[dict]) -> None:
     """One line for a new session when there is news. It asks GitHub once a day, and is silent for a
-    day after an agent told the user. T3 Code also starts sessions that have no tools and no user, so
+    day after an agent told the user. Some apps start sessions that have no tools and no user, so
     a session that only got the line does not count."""
     state = notice_state()
     if not recent(state.get("asked")):

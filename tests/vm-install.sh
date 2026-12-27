@@ -18,7 +18,7 @@
 #   RTC_OFFSET       hardware clock error (default "+400 days", so TLS
 #                    certificates look expired. Try "+7 hours" too)
 #   VM_MEMORY        default 10G. 6G is enough, for a host with less RAM
-#   T3CODE_CHANNEL   default stable, what people get
+#   INFINITARY_CHANNEL  default stable, what people get
 #   T3OS_LAYER       the package layer to test (stick/layer.sh), or none. By default a
 #                    release tests its own, and a clone has none
 # Needs KVM, passwordless sudo, qemu-system-x86, qemu-utils, ovmf, xorriso,
@@ -30,7 +30,7 @@ umask 077
 root=$(cd "$(dirname "$0")/.." && pwd)
 work=$root/stick/.cache/vm
 port=2222
-t3_port=2223
+app_port=2223
 fail() { echo "vm-install: FAIL: $*" >&2; exit 1; }
 [[ -w /dev/kvm ]] || fail "no access to /dev/kvm"
 
@@ -38,7 +38,7 @@ rm -rf "$work"
 mkdir -p "$work"
 ssh-keygen -q -t ed25519 -N "" -f "$work/id"
 env -i HOME="$work" PATH="$PATH" T3OS_HOME="$work/keys" SSH_KEYS_FILE="$work/id.pub" \
-  T3OS_USER=tester T3OS_HOSTNAME=t3os-vm T3CODE_CHANNEL="${T3CODE_CHANNEL:-stable}" \
+  T3OS_USER=tester T3OS_HOSTNAME=t3os-vm INFINITARY_CHANNEL="${INFINITARY_CHANNEL:-stable}" \
   T3OS_INSTALL_PING=0 T3OS_TIMEZONE=America/Los_Angeles OUT_ISO="$work/t3os.iso" \
   T3OS_LAYER="${T3OS_LAYER:-}" EXTRA_CMDLINE="console=tty0 console=ttyS0" "$root/stick/build.sh"
 
@@ -83,7 +83,7 @@ qemu-system-x86_64 -enable-kvm -machine q35 -cpu host -smp 6 -m "${VM_MEMORY:-10
   -device nvme,drive=disk,serial=t3ostest,bootindex=1 \
   -drive if=none,id=usb,format=raw,readonly=on,file="$work/t3os.iso" \
   -device qemu-xhci -device usb-storage,drive=usb,removable=on,bootindex=2 \
-  -netdev user,id=lan,hostfwd=tcp:127.0.0.1:$port-:22,hostfwd=tcp:127.0.0.1:$t3_port-:3773 -device virtio-net-pci,netdev=lan \
+  -netdev user,id=lan,hostfwd=tcp:127.0.0.1:$port-:22,hostfwd=tcp:127.0.0.1:$app_port-:47623 -device virtio-net-pci,netdev=lan \
   -rtc base="$(date -u -d "${RTC_OFFSET:-+400 days}" +%Y-%m-%dT%H:%M:%S)" \
   -serial file:"$work/serial.log" &
 vm=$!
@@ -173,29 +173,28 @@ box 'chronyc waitsync 30 >/dev/null; chronyc -N sources
   fail "chrony got no time from Cloudflare"
 
 echo "== services"
-box 'systemctl --user is-active t3os-update-agents.timer t3code.service' || fail "a user service is not active"
-# From outside the box, through its firewall, as another device on the network.
-curl -fsS -m 10 --retry 5 --retry-all-errors "http://127.0.0.1:$t3_port/api/auth/session" | grep -o '"authenticated":false' ||
-  fail "T3 Code does not accept other devices, or lets them in without a pairing code"
+box 'systemctl --user is-active t3os-update-agents.timer com.getinfinitary.infinitary.run.service' || fail "a user service is not active"
+# The first link opens the port. Then ask from outside the box, through its firewall, as another
+# device on the network. The answer comes over TLS, so the forwarding of QEMU cannot fake it.
+box 'infinitary link --json | jq -e "has(\"link\")"' || fail "Infinitary makes no link for another computer"
+curl -ksS -o /dev/null -m 10 --retry 5 --retry-all-errors "https://127.0.0.1:$app_port/" ||
+  fail "Infinitary does not accept other devices"
 
 echo "== storage"
-box 'findmnt -R -o TARGET,SOURCE,FSTYPE /home; df -h / /home ~/.t3/userdata'
-# Repos, caches and worktrees share files. T3 Code's database has its own
-# volume, and its update backups are reflinks on that volume.
+box 'findmnt -R -o TARGET,SOURCE,FSTYPE /home; df -h / /home'
+# Repos, caches and the worktrees of Infinitary share files.
 box 'set -e
-  mkdir -p ~/Code ~/.cache ~/.t3/worktrees
+  mkdir -p ~/Code ~/.cache ~/.config/infinitary/worktrees
   echo x >~/.cache/probe
-  for d in ~/Code ~/.t3/worktrees; do ln ~/.cache/probe $d/probe; done
+  for d in ~/Code ~/.config/infinitary/worktrees; do ln ~/.cache/probe $d/probe; done
   cp --reflink=always ~/.cache/probe ~/Code/probe2
-  test "$(stat -c %d ~/.t3/userdata)" != "$(stat -c %d ~)"
-  cp --reflink=always ~/.t3/userdata/settings.json ~/.t3/runtime/probe
-  rm ~/.cache/probe ~/Code/probe ~/Code/probe2 ~/.t3/worktrees/probe ~/.t3/runtime/probe' || fail "wrong storage layout"
+  rm ~/.cache/probe ~/Code/probe ~/Code/probe2 ~/.config/infinitary/worktrees/probe' || fail "wrong storage layout"
 
 echo "== groups"
-# Agents get the groups of the user manager that runs T3 Code.
+# Agents get the groups of the user manager that runs Infinitary.
 box 'gid=$(getent group kvm | cut -d: -f3)
-  grep "^Groups:" /proc/$(systemctl --user show -p MainPID --value t3code.service)/status | grep -w "$gid"' ||
-  fail "T3 Code is not in the kvm group"
+  grep "^Groups:" /proc/$(systemctl --user show -p MainPID --value com.getinfinitary.infinitary.run.service)/status | grep -w "$gid"' ||
+  fail "Infinitary is not in the kvm group"
 
 echo "== stray import"
 # A Python script that lost its quotes over SSH runs ImageMagick's import. With
@@ -210,7 +209,7 @@ echo "== doctor"
 python3 - "$work/doctor.json" <<'PY' || fail "the doctor found a problem"
 import json, sys
 expected = {"sandbox.snapshots", "boot.tailscale", "screen.desktop-mcp"}
-required = {"boot.kernel", "sandbox.firewall", "screen.display", "screen.browser", "limits.disk", "limits.reflink"}
+required = {"boot.kernel", "sandbox.firewall", "screen.display", "screen.browser", "limits.disk", "limits.reflink", "jobs.infinitary"}
 [host] = json.load(open(sys.argv[1]))
 print(host.get("error", f"{len(host['checks'])} checks"))
 bad = "error" in host

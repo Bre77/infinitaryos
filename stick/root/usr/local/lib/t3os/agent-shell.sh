@@ -10,7 +10,7 @@ case ${T3OS_AGENT:-} in
   *) _t3os_key=${CLAUDE_CODE_SESSION_ID:-${CODEX_THREAD_ID:-}} ;;
 esac
 if [[ $_t3os_key =~ ^[a-zA-Z0-9-]{1,64}$ ]]; then
-  # Older T3 servers can still pass the shared viewer's DISPLAY to agents.
+  # A server can still pass the shared viewer's DISPLAY to its agents.
   # Keep explicit displays such as SSH forwarding and xvfb-run.
   if [[ -n ${T3OS_DISPLAY:-} ]]; then
     export DISPLAY="$T3OS_DISPLAY"

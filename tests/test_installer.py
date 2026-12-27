@@ -1,5 +1,6 @@
 """Exercise installer disk checks and allocation with simulated devices."""
 
+import hashlib
 import json
 import os
 import re
@@ -268,42 +269,28 @@ class StageTests(unittest.TestCase):
 class StorageTests(unittest.TestCase):
     """Exercise first-boot allocation with a simulated volume group after swap."""
 
-    def allocate(self, free, existing=""):
+    def allocate(self, existing=""):
         script = r"""
 set -euo pipefail
 . "$1"
 PATH=/nonexistent  # Never run a real disk tool, even if the installer changes.
 vg=ubuntu-vg-1  # storage() looks it up
-vg_gib() { echo "$remaining"; }
 lvs() { [[ $1 == "$vg/$existing" ]]; }
-lvcreate() {
-    echo "$@"
-    if [[ $3 == t3 ]]; then
-        remaining=$((remaining - ${5%g}))
-        existing=t3
-    fi
-}
-make_data_volumes
+lvcreate() { echo "$@"; }
+make_home
 """
         result = subprocess.run(
             ["bash", "-c", script, "storage", STICK / "root/usr/local/lib/t3os/storage.sh"],
-            env={"remaining": str(free), "existing": existing}, text=True, capture_output=True,
+            env={"existing": existing}, text=True, capture_output=True,
         )
         self.assertEqual(result.returncode, 0, result.stderr)
         return result.stdout.splitlines()
 
-    HOME = "-y -n home -l 100%FREE ubuntu-vg-1"
+    def test_home_gets_all_the_space(self):
+        self.assertEqual(self.allocate(), ["-y -n home -l 100%FREE ubuntu-vg-1"])
 
-    def test_t3_gets_a_quarter_of_the_space_within_limits(self):
-        for free, size in ((64, 32), (256, 64), (1700, 128)):
-            self.assertEqual(self.allocate(free), [f"-y -n t3 -L {size}g ubuntu-vg-1", self.HOME])
-
-    def test_retry_after_reserving_t3_only_adds_home(self):
-        self.assertEqual(self.allocate(192, existing="t3"), [self.HOME])
-        self.assertEqual(self.allocate(0, existing="home"), [])
-
-    def test_small_disk_has_one_volume(self):
-        self.assertEqual(self.allocate(63), [self.HOME])
+    def test_retry_keeps_the_home_that_is_there(self):
+        self.assertEqual(self.allocate(existing="home"), [])
 
     def test_swap_is_at_most_an_eighth_of_the_disk(self):
         script = r"""
@@ -389,7 +376,7 @@ tools() {
 desktop() { echo ran >>desktop.runs; touch desktop.up; wait_for tools.up; }
 claude() { [[ -e online ]] || { echo no claude; false; }; }
 codex() { :; }
-t3code() { :; }
+infinitary() { :; }
 finished=(start)  # the Bash of macOS cannot expand an empty array
 """ + lanes + r"""
 echo "finished: ${finished[*]}"
@@ -403,8 +390,8 @@ echo "failed: ${failed[*]-}"
                 return [line for line in lines if line.startswith("t3os: ")], lines[-2:]
             screen, end = boot()
             self.assertEqual(screen, [f"t3os: installing {what}" for what in (
-                "the agent screen", "Claude Code", "Codex", "T3 Code", "dev tools (slow)")])
-            self.assertEqual(end, ["finished: start installing the agent screen installing Codex installing T3 Code",
+                "the agent screen", "Claude Code", "Codex", "Infinitary", "dev tools (slow)")])
+            self.assertEqual(end, ["finished: start installing the agent screen installing Codex installing Infinitary",
                                    "failed: claude tools"])
             self.assertEqual(Path(tmp, "tools.log").read_text(), "blocked\n")
             self.assertFalse(Path(tmp, "tools.done").exists())
@@ -413,9 +400,41 @@ echo "failed: ${failed[*]-}"
             screen, end = boot()
             self.assertEqual(screen[0], "t3os: installing Claude Code")
             self.assertEqual(end, ["finished: start installing the agent screen installing Claude Code installing Codex "
-                                   "installing T3 Code installing dev tools", "failed: "])
+                                   "installing Infinitary installing dev tools", "failed: "])
             self.assertEqual(Path(tmp, "tools.runs").read_text(), "ran\nran\n")
             self.assertEqual(Path(tmp, "desktop.runs").read_text(), "ran\n")
+
+    @unittest.skipUnless(shutil.which("jq") and shutil.which("sha256sum"), "needs jq and sha256sum")
+    def test_only_the_infinitary_package_of_the_list_is_installed(self):
+        text = (STICK / "root/usr/local/sbin/t3os-firstboot").read_text()
+        code = "infinitary_package() {" + text.split("\ninfinitary_package() {", 1)[1].split("\n}\n", 1)[0] + "\n}\n"
+        script = "set -Eeuo pipefail\napt=(echo apt)\n" + r"""
+curl() {
+  if [[ ${@: -1} == */infinitary-builds.json ]]; then cat list; return; fi
+  echo "got ${@: -1}"
+  while [[ $1 != -o ]]; do shift; done
+  cp package "$2"
+}
+""" + code.replace("/var/cache/t3os", "cache") + "infinitary_package\n"
+        good = hashlib.sha256(b"package").hexdigest()
+
+        def install(channel="stable", sha256=good, listed=None):
+            build = {"systems": {"linux": {"x64": {"deb": {"url": "https://example.com/a.deb", "sha256": sha256}}}}}
+            with tempfile.TemporaryDirectory() as tmp:
+                Path(tmp, "package").write_bytes(b"package")
+                Path(tmp, "list").write_text(json.dumps({"channels": {"stable": build}}) if listed is None else listed)
+                return subprocess.run(["bash", "-c", script], cwd=tmp, text=True, capture_output=True,
+                                      env={"PATH": os.environ["PATH"], "INFINITARY_CHANNEL": channel})
+
+        result = install()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("got https://example.com/a.deb\n", result.stdout)
+        self.assertIn("apt install cache/infinitary.deb\n", result.stdout)
+        for wrong in ({"sha256": "0" * 64}, {"channel": "alpha"}, {"listed": "{}"}, {"listed": "<html>"}, {"listed": ""}):
+            with self.subTest(wrong):
+                result = install(**wrong)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertNotIn("apt install", result.stdout)
 
     def test_the_installers_stay_in_the_service(self):
         text = (STICK / "root/usr/local/sbin/t3os-firstboot").read_text()
